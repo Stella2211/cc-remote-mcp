@@ -3,7 +3,7 @@
 | ファイル | 内容 |
 | --- | --- |
 | `src/mcp/server.ts` | `createServer`：`McpServer` を作り、ツールを登録する |
-| `src/mcp/tools.ts` | 7ツールの登録、`ask`（DO の `call` → スキーマ検証 → 失敗の文言） |
+| `src/mcp/tools.ts` | 7ツールの登録、`ask`（DO の `call` → スキーマ検証 → 失敗の文言。呼び出しごとの対処の差し替え `hints` は、`model` / `effort` つきの `start_session` が `bad_request` のときに旧クライアントの可能性を伝えるのに使う） |
 | `src/mcp/format.ts` | `literal`（JSON 文字列化と `<>`・書式文字のエスケープ）、`sessionLines`、`exitHint`、`interactiveLines`、`interactiveHint` |
 | `src/notify.ts` | `rc_started` / `rc_stopped` / `session_started` / `session_stopped` / `email_rejected` の Discord 通知 |
 

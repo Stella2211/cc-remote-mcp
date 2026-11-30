@@ -85,6 +85,8 @@ async function run(deps: Deps, action: ActionName, rawParams: unknown): Promise<
         name?: string;
         permissionMode?: "default" | "acceptEdits" | "plan" | "auto";
         worktree?: boolean;
+        model?: string;
+        effort?: "low" | "medium" | "high" | "xhigh" | "max" | "ultracode";
       };
       const checked = resolveDir(deps.policy, deps.fs, params.path);
       if (!checked.ok) throw new ActionError(checked.code, checked.message);

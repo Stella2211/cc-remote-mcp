@@ -84,7 +84,7 @@ describe("PtyBackend with a fake terminal", () => {
     const { manager, spawned, children } = setup({ startupWaitMs: 2_000 });
     const saved = process.env.DEVICE_TOKEN;
     process.env.DEVICE_TOKEN = "secret-token";
-    const pending = manager.start("C:\\Users\\me\\dev\\app", { prompt: 'fix "it" %PATH% \\\n2行目', permissionMode: "default", worktree: true });
+    const pending = manager.start("C:\\Users\\me\\dev\\app", { prompt: 'fix "it" %PATH% \\\n2行目', permissionMode: "default", worktree: true, model: "sonnet", effort: "max" });
     await waitFor(() => children.length === 1);
     children[0]!.emit("\x1b[?9001h\x1b[?1004hWelcome\r\n\x1b]8;;https://claude.ai/code/session_");
     children[0]!.emit("01abc\x1b\\/rc active\x1b]8;;\x1b\\\r\n");
@@ -101,6 +101,10 @@ describe("PtyBackend with a fake terminal", () => {
       "--permission-mode",
       "manual",
       "--worktree",
+      "--model",
+      "sonnet",
+      "--effort",
+      "max",
       "--",
       'fix "it" %PATH% \\\n2行目 ',
     ]);

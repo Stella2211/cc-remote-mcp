@@ -113,7 +113,7 @@ describe("helpers", () => {
 describe("InteractiveManager", () => {
   test("start creates a tmux session on the dedicated socket and returns the url", async () => {
     const { manager, calls, logs } = setup({ defaultPermissionMode: "acceptEdits" });
-    const s = await manager.start("/Users/me/dev/app", { prompt: "テストを直して\n2行目", name: "修正", worktree: true });
+    const s = await manager.start("/Users/me/dev/app", { prompt: "テストを直して\n2行目", name: "修正", worktree: true, model: "opus[1m]", effort: "high" });
     expect(s).toMatchObject({ status: "running", path: "/Users/me/dev/app", name: "修正", url: "https://claude.ai/code/session_01abc" });
     expect(s.id).toMatch(/^cc_/);
     const create = calls.find((c) => c.args.includes("new-session"))!.args;
@@ -126,6 +126,10 @@ describe("InteractiveManager", () => {
       "--permission-mode",
       "acceptEdits",
       "--worktree",
+      "--model",
+      "opus[1m]",
+      "--effort",
+      "high",
       "--",
       "テストを直して\n2行目 ",
       ";",
@@ -141,7 +145,7 @@ describe("InteractiveManager", () => {
       "@cc_remote_mcp_name",
       "修正",
     ]);
-    expect(logs[0]).toMatchObject({ interactive: "start", device: "box", session: s.id, promptChars: "テストを直して\n2行目".length });
+    expect(logs[0]).toMatchObject({ interactive: "start", device: "box", session: s.id, model: "opus[1m]", effort: "high", promptChars: "テストを直して\n2行目".length });
     expect(JSON.stringify(logs)).not.toContain("テストを直して");
   });
 

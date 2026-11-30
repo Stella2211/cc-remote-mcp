@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import nodePath from "node:path";
 import { INTERACTIVE_ID_RE, MAX_SESSION_NAME_CHARS, MAX_OUTPUT_LINES, MAX_PATH_CHARS, MAX_URL_CHARS } from "../shared/protocol";
-import type { INPUT_KEYS, InteractiveInfo, PERMISSION_MODES } from "../shared/protocol";
+import type { EFFORT_LEVELS, INPUT_KEYS, InteractiveInfo, PERMISSION_MODES } from "../shared/protocol";
 import type { Platform } from "./paths";
 import { SessionError, StartLock, cleanLine } from "./sessions";
 
@@ -146,7 +146,14 @@ export class InteractiveManager {
 
   async start(
     realPath: string,
-    params: { prompt: string; name?: string; permissionMode?: (typeof PERMISSION_MODES)[number]; worktree?: boolean },
+    params: {
+      prompt: string;
+      name?: string;
+      permissionMode?: (typeof PERMISSION_MODES)[number];
+      worktree?: boolean;
+      model?: string;
+      effort?: (typeof EFFORT_LEVELS)[number];
+    },
   ): Promise<InteractiveInfo> {
     const backend = this.backend();
     const base = (this.opts.platform === "win32" ? nodePath.win32 : nodePath.posix).basename(realPath);
@@ -158,6 +165,9 @@ export class InteractiveManager {
     const mode = params.permissionMode ?? this.opts.defaultPermissionMode;
     if (mode) argv.push("--permission-mode", interactiveModeArg(mode));
     if (params.worktree) argv.push("--worktree");
+    // 省いたときはフラグを付けない（端末の設定の既定のまま）
+    if (params.model !== undefined) argv.push("--model", params.model);
+    if (params.effort !== undefined) argv.push("--effort", params.effort);
     // -- の後ろは位置引数（プロンプトが - で始まってもフラグとして読まれない）
     argv.push("--", promptArg(params.prompt));
 
@@ -168,7 +178,7 @@ export class InteractiveManager {
         throw new SessionError("limit", `この端末で同時に動かせるセッションは ${this.opts.maxSessions} 個まで（MAX_SESSIONS。rc と対話セッションの合計）`);
       }
       const failed = await backend.create(id, realPath, name, argv);
-      this.opts.log({ interactive: "start", device: this.opts.deviceName, session: id, path: realPath, name, promptChars: params.prompt.length, ok: failed === null });
+      this.opts.log({ interactive: "start", device: this.opts.deviceName, session: id, path: realPath, name, model: params.model, effort: params.effort, promptChars: params.prompt.length, ok: failed === null });
       if (failed !== null) throw new SessionError("spawn_failed", failed);
     });
 
