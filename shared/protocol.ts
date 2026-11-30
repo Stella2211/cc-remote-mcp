@@ -40,6 +40,14 @@ export const sessionNameSchema = z
 export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export const SPAWN_MODES = ["same-dir", "worktree"] as const;
 
+// 対話セッションの claude --model に渡すモデル。エイリアス（opus, sonnet, haiku など）とフルの名前（claude-sonnet-5、opus[1m] など）の両方を通す。
+// 引数配列で渡すのでシェル解釈はないが、文字種を絞り、- で始まる値（フラグと誤読されうる）・空白・; は通さない
+export const MAX_MODEL_CHARS = 100;
+export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]*$/;
+export const modelSchema = z.string().min(1).max(MAX_MODEL_CHARS).regex(MODEL_RE, "モデルは英数字で始まり、英数字と . _ : [ ] - だけ");
+// claude --effort が受け付ける値（https://code.claude.com/docs/en/cli-reference）。ultracode は xhigh に ultracode を足したもの
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max", "ultracode"] as const;
+
 // ---- 対話セッション（macOS / Linux は tmux、Windows は Bun の疑似端末の中で動かす `claude --remote-control`） ----
 
 // クライアントが起動した対話セッションの ID。そのまま tmux のセッション名にも使う（Windows では疑似端末の管理に使う）
@@ -94,6 +102,9 @@ export const actionParams = {
       name: interactiveNameSchema.optional(),
       permissionMode: z.enum(PERMISSION_MODES).optional(),
       worktree: z.boolean().optional(),
+      // 旧クライアントは strict で未知の引数を拒否するので、指定したまま古い端末に届くと bad_request になる（黙って無視されない）
+      model: modelSchema.optional(),
+      effort: z.enum(EFFORT_LEVELS).optional(),
     })
     .strict(),
   send_input: z

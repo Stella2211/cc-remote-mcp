@@ -3,6 +3,7 @@ import * as z from "zod";
 import {
   type ActionName,
   type ActionResult,
+  EFFORT_LEVELS,
   INPUT_KEYS,
   PERMISSION_MODES,
   SPAWN_MODES,
@@ -12,6 +13,7 @@ import {
   inputTextSchema,
   interactiveIdSchema,
   interactiveNameSchema,
+  modelSchema,
   pathSchema,
   promptSchema,
   sessionIdSchema,
@@ -38,11 +40,13 @@ const FAILURE_HINT: Record<string, string> = {
 };
 
 // 端末に操作を頼み、返ってきた結果をスキーマで検証する。ログは操作名・端末名・所要時間・結果の種別だけ
+// hints は、その呼び出しに限って FAILURE_HINT より先に添える説明（エラーの種別ごと。message を見て undefined を返せば FAILURE_HINT に戻る）
 async function ask<A extends ActionName>(
   env: Env,
   device: string,
   action: A,
   params: z.infer<(typeof actionParams)[A]>,
+  hints: Partial<Record<string, (message: string) => string | undefined>> = {},
 ): Promise<{ ok: true; result: ActionResult<A> } | { ok: false; error: ToolResult }> {
   const started = Date.now();
   // RPC の戻り値の型は unknown を含むと潰れるので、hub.ts の CallOutcome として受け取る
@@ -50,7 +54,7 @@ async function ask<A extends ActionName>(
   const kind = outcome.ok ? "ok" : outcome.code;
   console.log(JSON.stringify({ action, device, kind, ms: Date.now() - started }));
   if (!outcome.ok) {
-    return { ok: false, error: failure(`失敗（${outcome.code}）：${outcome.message}。${FAILURE_HINT[outcome.code] ?? ""}`) };
+    return { ok: false, error: failure(`失敗（${outcome.code}）：${outcome.message}。${hints[outcome.code]?.(outcome.message) ?? FAILURE_HINT[outcome.code] ?? ""}`) };
   }
   const parsed = actionResults[action].safeParse(outcome.result);
   if (!parsed.success) return { ok: false, error: failure("端末からの応答の形が不正だった。クライアントの版を確認する。") };
@@ -58,6 +62,13 @@ async function ask<A extends ActionName>(
 }
 
 const deviceArg = deviceNameSchema.describe("端末名（list_devices の name）");
+
+// model / effort に対応していない旧クライアントは、スキーマが .strict() なので未知の引数を弾き、
+// client/actions.ts の run() が message「引数の形が不正」で bad_request を返す（黙って無視しない）。
+// パスの不正などの bad_request は別の message なので、この文言のときだけ「旧クライアント」と案内する
+const OLD_CLIENT_MESSAGE = "引数の形が不正";
+const MODEL_EFFORT_HINT =
+  "model / effort を指定したので、端末のクライアントが古くて未対応の可能性が高い。端末でクライアントを更新（git pull して再起動）してもらうか、model / effort を省いて起動する。";
 
 export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext): void {
   server.registerTool(
@@ -203,7 +214,8 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
         "指定した端末の指定したディレクトリで、最初のプロンプトを渡して Claude Code の対話セッションを起動する（`claude --remote-control` を、macOS / Linux は tmux、Windows は疑似端末の中で動かす。Windows と、Linux で systemd のサービスとして動かしている端末では、クライアントを再起動すると対話セッションも終わる）。" +
         "rc と違い、起動した時点で claude.ai/code にセッションができて最初のプロンプトから作業が始まり、あとから send_input で入力を足せる。" +
         "そのディレクトリは事前に端末で一度承認（workspace trust）されている必要がある。未承認だと確認画面で止まるので、そのときは利用者に端末で承認してもらう。" +
-        "プロンプトは UTF-8 で 12000 バイトまで。長い指示は短い最初のプロンプトで起動し、send_input で続ける。",
+        "プロンプトは UTF-8 で 12000 バイトまで。長い指示は短い最初のプロンプトで起動し、send_input で続ける。" +
+        "model と effort は省くと端末の設定の既定のまま。",
       inputSchema: {
         device: deviceArg,
         path: pathSchema.describe("起動するディレクトリの絶対パス（list_directories の path）"),
@@ -211,15 +223,25 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
         name: interactiveNameSchema.optional().describe("claude.ai/code に表示するセッション名。省くと「端末名-ディレクトリ名」"),
         permission_mode: z.enum(PERMISSION_MODES).optional().describe("セッションの開始時の権限モード。省くと端末の既定"),
         worktree: z.boolean().optional().describe("true なら git worktree を作ってその中で動かす（claude --worktree）"),
+        model: modelSchema
+          .optional()
+          .describe("セッションのモデル（claude --model）。エイリアス（opus、sonnet、haiku、fable など）かモデルのフルの名前。省くと端末の既定"),
+        effort: z
+          .enum(EFFORT_LEVELS)
+          .optional()
+          .describe("推論の強さ（claude --effort）。使える段階はモデルによる。ultracode は xhigh に ultracode を足したもの。省くと端末の既定"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async ({ device, path, prompt, name, permission_mode, worktree }) => {
+    async ({ device, path, prompt, name, permission_mode, worktree, model, effort }) => {
       const params: z.infer<(typeof actionParams)["start_interactive"]> = { path, prompt };
       if (name !== undefined) params.name = name;
       if (permission_mode !== undefined) params.permissionMode = permission_mode;
       if (worktree !== undefined) params.worktree = worktree;
-      const r = await ask(env, device, "start_interactive", params);
+      if (model !== undefined) params.model = model;
+      if (effort !== undefined) params.effort = effort;
+      const hints = model !== undefined || effort !== undefined ? { bad_request: (message: string) => (message.includes(OLD_CLIENT_MESSAGE) ? MODEL_EFFORT_HINT : undefined) } : {};
+      const r = await ask(env, device, "start_interactive", params, hints);
       if (!r.ok) return r.error;
       const s = r.result.session;
       ctx.waitUntil(notify(env, { type: "session_started", device, path: s.path, status: s.status }));
@@ -232,7 +254,12 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
       if (s.status === "exited") {
         return { isError: true, content: [{ type: "text", text: [`${device} で対話セッションを起動したが、すぐに終了した。`, ...lines].join("\n") }] };
       }
-      return text([`${device} で対話セッションを起動した（send_input の session_id は ${s.id}）。`, ...lines]);
+      const chosen = [...(model !== undefined ? [`model: ${model}`] : []), ...(effort !== undefined ? [`effort: ${effort}`] : [])];
+      return text([
+        `${device} で対話セッションを起動した（send_input の session_id は ${s.id}）。`,
+        ...(chosen.length > 0 ? [`  指定: ${chosen.join(" | ")}`] : []),
+        ...lines,
+      ]);
     },
   );
 

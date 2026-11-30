@@ -168,6 +168,18 @@ describe("handleRequest", () => {
       { path: "/home/me/dev/app", prompt: "hi", name: "x;" },
       { path: "/home/me/dev/app", prompt: "hi", permissionMode: "bypassPermissions" },
       { path: "/home/me/dev/app", prompt: "hi", args: ["--dangerously-skip-permissions"] },
+      { path: "/home/me/dev/app", prompt: "hi", model: "" },
+      { path: "/home/me/dev/app", prompt: "hi", model: "--settings=/tmp/x" },
+      { path: "/home/me/dev/app", prompt: "hi", model: "-m" },
+      { path: "/home/me/dev/app", prompt: "hi", model: "opus;" },
+      { path: "/home/me/dev/app", prompt: "hi", model: "opus --effort max" },
+      { path: "/home/me/dev/app", prompt: "hi", model: "opus\n" },
+      { path: "/home/me/dev/app", prompt: "hi", model: "#(touch x)" },
+      { path: "/home/me/dev/app", prompt: "hi", model: "a".repeat(101) },
+      { path: "/home/me/dev/app", prompt: "hi", model: 1 },
+      { path: "/home/me/dev/app", prompt: "hi", effort: "extreme" },
+      { path: "/home/me/dev/app", prompt: "hi", effort: "HIGH" },
+      { path: "/home/me/dev/app", prompt: "hi", effort: "" },
     ];
     for (const params of bad) {
       const res = await handleRequest(d, req("start_interactive", params));
@@ -187,6 +199,39 @@ describe("handleRequest", () => {
     // 場所は -c ではなく、tmux を起動する場所として渡す
     expect(call).not.toContain("-c");
     expect(tmuxCwds[tmuxCalls.indexOf(call)]).toBe("/home/me/dev/app");
+  });
+
+  test("start_interactive passes model and effort to claude as separate arguments before --", async () => {
+    for (const [model, effort] of [
+      ["opus", "high"],
+      ["claude-sonnet-5", "low"],
+      ["opus[1m]", "xhigh"],
+      ["us.anthropic.claude-opus-5:0", "ultracode"],
+    ] as const) {
+      const { deps: d, tmuxCalls } = deps();
+      const res = await handleRequest(d, req("start_interactive", { path: "/home/me/dev/app", prompt: "hi", model, effort }));
+      expect(res).toMatchObject({ ok: true });
+      const call = tmuxCalls.find((a) => a.includes("new-session"))!;
+      const cmd = call.slice(call.indexOf("/bin/claude"), call.indexOf(";"));
+      expect(cmd).toEqual(["/bin/claude", "--remote-control=box-app", "--name", "box-app", "--model", model, "--effort", effort, "--", "hi "]);
+      expect(call.filter((a) => a !== ";" && a.endsWith(";"))).toEqual([]);
+    }
+  });
+
+  test("start_interactive adds no model or effort flags when they are omitted", async () => {
+    const { deps: d, tmuxCalls } = deps();
+    await handleRequest(d, req("start_interactive", { path: "/home/me/dev/app", prompt: "hi", effort: "max" }));
+    const call = tmuxCalls.find((a) => a.includes("new-session"))!;
+    expect(call).not.toContain("--model");
+    expect(call.slice(call.indexOf("/bin/claude"), call.indexOf(";"))).toEqual(["/bin/claude", "--remote-control=box-app", "--name", "box-app", "--effort", "max", "--", "hi "]);
+  });
+
+  test("start_session (rc) does not take model or effort", async () => {
+    const { deps: d, spawned } = deps();
+    for (const params of [{ path: "/home/me/dev/app", model: "opus" }, { path: "/home/me/dev/app", effort: "high" }]) {
+      expect(await handleRequest(d, req("start_session", params))).toMatchObject({ ok: false, error: { code: "bad_request" } });
+    }
+    expect(spawned).toEqual([]);
   });
 
   test("send_input and stop_interactive only accept cc_ ids and one of text or key", async () => {

@@ -25,7 +25,7 @@ claude.ai ──MCP(OAuth)──▶ <MCP のホスト>/mcp ─┐  Cloudflare Wo
 | `stop_rc_session` | rc か対話セッションを止める（Ctrl+C 相当） |
 | `list_directories` | 端末のディレクトリ直下のサブディレクトリ一覧（パスを省くと許可ルート） |
 | `start_rc_session` | 端末のディレクトリで `claude remote-control` を起動する |
-| `start_session` | 端末のディレクトリで、最初のプロンプトつきの対話セッション（`claude --remote-control`。macOS / Linux は tmux、Windows は疑似端末の中）を起動する |
+| `start_session` | 端末のディレクトリで、最初のプロンプトつきの対話セッション（`claude --remote-control`。macOS / Linux は tmux、Windows は疑似端末の中）を起動する。モデルと effort も選べる |
 | `send_input` | 対話セッションに文字かキーを送る |
 
 対話セッションは macOS / Linux では tmux の中で動く。macOS と、手で起動した Linux（systemd を使わない場合）ではクライアントを再起動しても残るが、Linux の systemd（`KillMode=mixed`）ではサービスと一緒に止まる。Windows ではクライアントが開く疑似端末（ConPTY）の中で動くので、クライアントが止まる・落ちる・再起動すると一緒に終わる（会話はその PC のターミナルで `claude --resume` から再開できる）。詳しくは [docs/interactive/](./docs/interactive/README.md)。

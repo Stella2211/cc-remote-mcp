@@ -16,6 +16,7 @@ MCP のツールと引数・返り値は OS によらず同じ。端末の中の
 | 端末で動くもの | `claude remote-control`（接続を待つサーバー） | 端末の中の `claude --remote-control`（対話セッション） |
 | claude.ai/code のセッション | 誰かが開くまでできない | 起動した時点でできる |
 | 最初のプロンプト | 渡せない | `prompt` で渡せる |
+| モデルと effort | 選べない（端末の既定） | `model` / `effort` で選べる |
 | あとからの入力 | claude.ai/code からだけ | `send_input` でも送れる |
 | クライアントを再起動したとき | rc は止まる | macOS は tmux の中で動き続け、一覧にも出る。Linux の systemd と Windows は止まる（下記） |
 
@@ -38,4 +39,5 @@ MCP のツールと引数・返り値は OS によらず同じ。端末の中の
 - 送ったプロンプトと入力は、端末のクライアントのログには文字数だけ残し、中身は残さない（Worker のログと Discord 通知にも残さない）。
 - `stop_rc_session` に `cc_` の id を渡すと、Ctrl+C を2回送ってから10秒後にセッションごと消す（tmux は `kill-session`、Windows はプロセスツリーの強制終了）。会話はその PC のターミナルで `claude --resume` から再開できる。
 - セッションの URL は画面（tmux 3.4 以降は `/rc active` のリンク先も。Windows は生の出力の中のリンク先も）から取得する。取得できなければ claude.ai/code の一覧で名前を探す。
+- `model` と `effort` は claude の `--model` / `--effort` にそのまま渡す。モデルによって使えない effort の段階があり、その PC で `CLAUDE_CODE_EFFORT_LEVEL` を固定しているとその値が優先される。知らないモデル名などで claude がすぐ終われば、画面の末尾つきで返る。古いクライアントは `model` / `effort` つきの起動を `bad_request` で断るので、クライアントを更新する。
 - 権限モードの `default` は、対話モードの claude には `manual`（同じ意味）として渡す。古い Claude Code が `manual` を知らないと起動に失敗するので、そのときは `claude update`。

@@ -2,7 +2,7 @@
 
 | ファイル | 内容 |
 | --- | --- |
-| `shared/protocol.ts` | `interactiveIdSchema`、`interactiveNameSchema`、`promptSchema`、`inputTextSchema`、`INPUT_KEYS`、`interactiveInfoSchema`、操作 `start_interactive` / `send_input` / `stop_interactive` |
+| `shared/protocol.ts` | `interactiveIdSchema`、`interactiveNameSchema`、`promptSchema`、`inputTextSchema`、`INPUT_KEYS`、`modelSchema`、`EFFORT_LEVELS`、`interactiveInfoSchema`、操作 `start_interactive` / `send_input` / `stop_interactive` |
 | `client/interactive.ts` | `InteractiveManager`（OS によらない手順：上限、名前と ID、claude の引数、起動の待ち、ログ、停止の段階、30分後の片付け）、`InteractiveBackend`（OS ごとのバックエンドの取り決め）、`promptArg`、`interactiveModeArg`、`findScreenUrl`、`screenTail` |
 | `client/interactive-tmux.ts` | macOS / Linux の `TmuxBackend`、`defaultTmuxRunner`、`tmuxEnv` |
 | `client/interactive-pty.ts` | Windows の `PtyBackend`（Bun の疑似端末と `@xterm/headless`）、`bunPtySpawn`、`bunSupportsConpty`、`ptyEnv` |
@@ -24,7 +24,7 @@
 
 ## テスト
 
-- `test/interactive.test.ts`：tmux の引数配列（専用ソケット、`--` の後ろのプロンプト、`manual`、`--worktree`）、起動場所を `-c` ではなく tmux の作業ディレクトリで渡すこと（`#(…)`・`#{…}`・末尾の `;` を含む場所）と場所が違ったときの片付け、早期終了、上限の合算（同時に来た起動、rc との同時の起動、作成失敗のあとの空き）、バックエンドなし、一覧の絞り込みと片付け、貼り付けと Enter、キー、終了済みへの送信の拒否、停止の段階。tmux があれば偽の claude で起動・入力・停止と、書式の文字や末尾の `;` を含む場所での起動を通しで確認する。
-- `test/interactive-pty.test.ts`：疑似端末の代役で、引数配列・環境変数・起動失敗・早期終了・貼り付け（CR、括弧付きは claude が有効にしたときだけ）・キー（カーソルキーのモード）・問い合わせへの返事・停止の段階・上限・終了時の片付け・Bun の版の判定。本物の疑似端末（`Bun.Terminal`）で偽の claude（`test/fixtures/fake-claude.ts`、Bun で動く）を動かし、引数（`"`・`%`・`\`・改行・日本語）がそのまま届くこと、入力のバイト列、URL、終了コード、停止を通しで確認する。Windows 機では `bun test test/interactive-pty.test.ts` で ConPTY での動きを確認できる。
-- `test/actions.test.ts`：方針外のパス・ホーム・不正なプロンプトや名前・禁止の権限モード・余計な引数で tmux を呼ばないこと、`cc_` 以外の id と text/key の両方・どちらも無しの拒否。
+- `test/interactive.test.ts`：tmux の引数配列（専用ソケット、`--` の後ろのプロンプト、`manual`、`--worktree`、`--model` / `--effort`）、起動場所を `-c` ではなく tmux の作業ディレクトリで渡すこと（`#(…)`・`#{…}`・末尾の `;` を含む場所）と場所が違ったときの片付け、早期終了、上限の合算（同時に来た起動、rc との同時の起動、作成失敗のあとの空き）、バックエンドなし、一覧の絞り込みと片付け、貼り付けと Enter、キー、終了済みへの送信の拒否、停止の段階。tmux があれば偽の claude で起動・入力・停止と、書式の文字や末尾の `;` を含む場所での起動を通しで確認する。
+- `test/interactive-pty.test.ts`：疑似端末の代役で、引数配列（`--model` / `--effort` も）・環境変数・起動失敗・早期終了・貼り付け（CR、括弧付きは claude が有効にしたときだけ）・キー（カーソルキーのモード）・問い合わせへの返事・停止の段階・上限・終了時の片付け・Bun の版の判定。本物の疑似端末（`Bun.Terminal`）で偽の claude（`test/fixtures/fake-claude.ts`、Bun で動く）を動かし、引数（`"`・`%`・`\`・改行・日本語）がそのまま届くこと、入力のバイト列、URL、終了コード、停止を通しで確認する。Windows 機では `bun test test/interactive-pty.test.ts` で ConPTY での動きを確認できる。
+- `test/actions.test.ts`：方針外のパス・ホーム・不正なプロンプトや名前・禁止の権限モード・不正な `model` / `effort`・余計な引数で tmux を呼ばないこと、`model` / `effort` が `--` より前に別々の引数で渡り、省けばフラグが付かないこと、rc の起動が `model` / `effort` を拒否すること、`cc_` 以外の id と text/key の両方・どちらも無しの拒否。
 - `test/format.test.ts`：画面の末尾を文字列リテラルにすること、`interactiveHint` の判定。

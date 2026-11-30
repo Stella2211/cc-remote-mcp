@@ -27,7 +27,7 @@ Note: the detailed docs under `docs/` are written in Japanese.
 | `stop_rc_session` | Stop an rc or interactive session (equivalent to Ctrl+C) |
 | `list_directories` | List the subdirectories directly under a directory on the device (omit the path to get the allowed roots) |
 | `start_rc_session` | Start `claude remote-control` in a directory on the device |
-| `start_session` | Start an interactive session with an initial prompt in a directory on the device (`claude --remote-control`; inside tmux on macOS / Linux, inside a pseudo terminal on Windows) |
+| `start_session` | Start an interactive session with an initial prompt in a directory on the device (`claude --remote-control`; inside tmux on macOS / Linux, inside a pseudo terminal on Windows). The model and effort level can be chosen |
 | `send_input` | Send text or keys to an interactive session |
 
 On macOS / Linux, interactive sessions run inside tmux. On macOS, and on Linux started by hand (without systemd), they survive a client restart; under Linux systemd (`KillMode=mixed`) they stop together with the service. On Windows they run inside a pseudo terminal (ConPTY) that the client opens, so they end when the client stops, crashes or restarts (the conversation can be resumed in a terminal with `claude --resume`). For details, see [docs/interactive/](./docs/interactive/README.md).
