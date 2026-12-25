@@ -86,6 +86,8 @@ Zero Trust のダッシュボードで、self-hosted のアプリを新しく作
 
 ## 2. デプロイ
 
+wrangler は、Node.js が入っていれば Node.js で動く。その場合は 22.19 以上が必要（wrangler 4.173 から）。
+
 wrangler に複数のアカウントでログインしているときは、デプロイ先の Cloudflare アカウント ID を `CLOUDFLARE_ACCOUNT_ID` で渡す（`wrangler.jsonc` には書かない。`.env.local` に書いてもよい）。ID はダッシュボードの右側にある。
 
 ```sh
