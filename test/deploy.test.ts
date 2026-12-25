@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import nodePath from "node:path";
 import { buildDeployConfig, readDeployValues, readWorkerName } from "../scripts/deploy";
 
 const full = {
@@ -85,4 +87,13 @@ test("refusal messages never contain the configured values", () => {
   for (const reason of reasons) {
     for (const value of [...Object.values(full).filter((v) => v !== "aud"), "Secret_Worker"]) expect(reason).not.toContain(value);
   }
+});
+
+// デプロイの設定値は if の式に書かず、step の中で確かめる
+test.each(["ci.yml", "deploy.yml"])("%s never reads vars in an if condition", (file) => {
+  const workflow = Bun.YAML.parse(fs.readFileSync(nodePath.join(import.meta.dir, "..", ".github", "workflows", file), "utf8")) as {
+    jobs: Record<string, { if?: string; steps?: { if?: string }[] }>;
+  };
+  const conditions = Object.values(workflow.jobs).flatMap((job) => [job.if, ...(job.steps ?? []).map((step) => step.if)]);
+  expect(conditions.filter((c) => c?.includes("vars."))).toEqual([]);
 });
