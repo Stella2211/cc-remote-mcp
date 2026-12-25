@@ -33,12 +33,18 @@ jobs:
       # 任意。空なら wrangler.jsonc の name（cc-remote-mcp）。旧名でデプロイ済みならその名前を入れる
       CC_REMOTE_MCP_WORKER_NAME: ${{ secrets.CC_REMOTE_MCP_WORKER_NAME }}
     steps:
-      # 本番の値が欠けたまま進まないよう、デプロイの前に失敗させる。出すのは名前だけ
+      # 4つの variables がすべて空（フォークした直後など）なら、以降を飛ばす（赤くしない）。
+      # それ以外は、本番の値が欠けたまま進まないよう、デプロイの前に失敗させる。出すのは名前だけ
       - name: 必要な値を確かめる
+        id: values
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          if [ -z "$CC_REMOTE_MCP_MCP_HOST$CC_REMOTE_MCP_LINK_HOST$CC_REMOTE_MCP_ACCESS_TEAM_DOMAIN$CC_REMOTE_MCP_ACCESS_AUD" ]; then
+            echo "::notice::4つの CC_REMOTE_MCP_* の variables がすべて空なので、デプロイを飛ばす"
+            exit 0
+          fi
           missing=""
           for name in CC_REMOTE_MCP_MCP_HOST CC_REMOTE_MCP_LINK_HOST CC_REMOTE_MCP_ACCESS_TEAM_DOMAIN CC_REMOTE_MCP_ACCESS_AUD CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             [ -n "${!name}" ] || missing="$missing $name"
@@ -47,15 +53,20 @@ jobs:
             echo "::error::デプロイに必要な値が空:$missing"
             exit 1
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - if: steps.values.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - run: bun install --frozen-lockfile
+      - if: steps.values.outputs.ready == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - if: steps.values.outputs.ready == 'true'
+        run: bun install --frozen-lockfile
       # 本番のホスト名と Access の値を差し込んでデプロイする（リポジトリの wrangler.jsonc は例の値）。
       # wrangler やエラー文は値を途中で切って出すことがあり、その形はマスクできないので、stdout も stderr も決まった形の行だけを出す。
       # エラーは種類（scripts/deploy.ts の理由、Cloudflare API のコード、エラー名、終了コード）だけを残す
       - name: deploy
+        if: steps.values.outputs.ready == 'true'
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -70,6 +81,7 @@ jobs:
             -e 's/^(error|[A-Za-z]*Error)([^A-Za-z].*)?$/\1（内容は出さない）/p'
       # デプロイ後の疎通確認：/mcp は Access が前にいるので 401 か 302、link. の /connect は WebSocket 以外を 426 で断る
       - name: smoke
+        if: steps.values.outputs.ready == 'true'
         run: |
           sleep 10
           mcp=$(curl -s -o /dev/null -w '%{http_code}' "https://$CC_REMOTE_MCP_MCP_HOST/mcp")

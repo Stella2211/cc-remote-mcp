@@ -19,12 +19,9 @@ jobs:
       - run: bun run typecheck
       - run: bun test
   # main への push（と手動実行）で Worker をデプロイする。中身は deploy.yml。
-  # 4つの variables がすべて空（フォークした直後など）のときはジョブごと飛ばす。一部だけ空か、CLOUDFLARE の secrets が空なら deploy.yml が失敗させる
+  # 空の値の扱いは deploy.yml の最初の step で決める。if には vars を書かない
   deploy:
-    if: >-
-      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-      && (vars.CC_REMOTE_MCP_MCP_HOST != '' || vars.CC_REMOTE_MCP_LINK_HOST != ''
-      || vars.CC_REMOTE_MCP_ACCESS_TEAM_DOMAIN != '' || vars.CC_REMOTE_MCP_ACCESS_AUD != '')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: check
     uses: ./.github/workflows/deploy.yml
     # variables もログに出さないように secrets として渡す（渡した値は GitHub がマスクする）
