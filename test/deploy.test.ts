@@ -69,3 +69,20 @@ describe("worker name", () => {
     expect(() => readWorkerName({ CC_REMOTE_MCP_WORKER_NAME: name })).toThrow("CC_REMOTE_MCP_WORKER_NAME");
   });
 });
+
+// CI は scripts/deploy.ts の理由の行をそのままログに出すので、理由に設定した値を入れない
+test("refusal messages never contain the configured values", () => {
+  const secret = { ...full, CC_REMOTE_MCP_ACCESS_AUD: "" };
+  const reasons: string[] = [];
+  for (const run of [() => readDeployValues(secret), () => readWorkerName({ CC_REMOTE_MCP_WORKER_NAME: "Secret_Worker" })]) {
+    try {
+      run();
+    } catch (err) {
+      reasons.push((err as Error).message);
+    }
+  }
+  expect(reasons).toHaveLength(2);
+  for (const reason of reasons) {
+    for (const value of [...Object.values(full).filter((v) => v !== "aud"), "Secret_Worker"]) expect(reason).not.toContain(value);
+  }
+});

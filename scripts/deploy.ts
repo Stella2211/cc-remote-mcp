@@ -57,7 +57,8 @@ if (import.meta.main) {
     values = readDeployValues(process.env);
     workerName = readWorkerName(process.env);
   } catch (err) {
-    console.error(`${(err as Error).message}\nGitHub の repository variables か .env.local に入れる（docs/setup.md）。`);
+    // 理由には設定した値を入れない。CI はこの接頭辞の行だけをログに出す（.github/workflows/deploy.yml）
+    console.error(`deploy: ${(err as Error).message}\nGitHub の repository variables か .env.local に入れる（docs/setup.md）。`);
     process.exit(1);
   }
   const base = Bun.JSONC.parse(fs.readFileSync(nodePath.join(root, "wrangler.jsonc"), "utf8")) as Record<string, unknown>;
