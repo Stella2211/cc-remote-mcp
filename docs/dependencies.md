@@ -6,6 +6,8 @@
 
 `renovate.json` を置いただけでは動かない。
 
+有効にする前に、下の「自動マージ」を読む。一部の更新は、人の確認なしに本番へデプロイされる。
+
 1. [Mend の GitHub App（Renovate）](https://github.com/apps/renovate) を入れ、対象にこのリポジトリ（フォークなら自分のフォーク）を選ぶ。入れてあれば、GitHub の Settings → Applications → Renovate → Configure → Repository access に足す。
 2. [Mend の管理画面](https://developer.mend.io/) で、このリポジトリを「Renovate Only」、モードを「Scan and Alert」にする（「Scan Only」だと PR が作られない）。
 
@@ -13,10 +15,15 @@
 
 ## 設定の内容
 
-- 公開から7日たっていないバージョンは入れない。手元と CI の `bun install` も `bunfig.toml` で同じ日数を待つ。
-- PR は月曜の朝9時まで（日本時間）に作る。脆弱性の修正は、曜日も7日の待ちもない。
-- 開発用依存のパッチ・マイナーと GitHub Actions は、CI が通ると自動でマージする。**main へのマージは本番の Worker のデプロイになる**ので、この分は人が確認せずにデプロイされる。
-- 実行時の依存と `wrangler` は自動マージしない。
+- Renovate は、公開から7日たっていないバージョンの PR を作らない。
+- PR は月曜の朝9時まで（日本時間）に作る。脆弱性の修正には、曜日と7日の待ちをかけない。
+- `bunfig.toml` の `minimumReleaseAge`（7日）は、`bun install` や `bun add` が版を解決するときに効く。`bun.lock` にある版はそのまま入るので、CI の `bun install --frozen-lockfile` は公開日を検査し直さない。また、Renovate が脆弱性の修正で7日の待ちを外しても、Bun の待ちは別に効くことがある。
+
+## 自動マージ
+
+- 開発用依存はパッチ・マイナー、GitHub Actions は**メジャーも含めて**自動マージする。実行時の依存と `wrangler` は自動マージしない。
+- **main へのマージは本番の Worker のデプロイになる**（main への push → CI → デプロイ）。`actions/checkout` と `oven-sh/setup-bun` はデプロイのジョブでも使う。
+- このリポジトリの main には、ブランチ保護も必須チェックもない。GitHub の「Allow auto-merge」を有効にする場合は、先に必須チェックを設定する（[platformAutomerge](https://docs.renovatebot.com/configuration-options/#platformautomerge)。必須チェックがないと、CI の完了前にマージされることがある）。
 
 ## 手で気にするもの
 
