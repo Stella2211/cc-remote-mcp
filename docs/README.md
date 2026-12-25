@@ -4,6 +4,7 @@ cc-remote-mcp は、Claude から利用者の PC で `claude rc` や対話セッ
 
 - [architecture.md](./architecture.md)：全体の構成、リクエストの流れ、関連ファイル。
 - [setup.md](./setup.md)：デプロイと各 PC の設定（利用者が手で行う作業と、Claude Code にまかせられる作業）。
+- [dependencies.md](./dependencies.md)：依存の更新（Renovate）の有効化と、自動マージの範囲。
 
 ## 機能フォルダ
 
