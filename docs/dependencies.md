@@ -29,5 +29,5 @@
 
 - `agents` は `@modelcontextprotocol/server` の版を peer 依存で指定している。片方の PR だけが来たら、`agents` の指定を確かめて、合う版にそろえる。
 - `wrangler` を上げたら `bun run cf-typegen` で `worker-configuration.d.ts` を作り直す。
-- `wrangler.jsonc` の `compatibility_date` と、Bun 本体は、Renovate では上がらない（CI は最新の Bun を使う）。
+- `wrangler.jsonc` の `compatibility_date` は手動で更新する。Bun は `.bun-version` で固定し、CI・デプロイで同じ版を使う。Renovate の `bun-version` マネージャーから来る更新 PR は個別に確認する。
 - デプロイ後の疎通確認が見るのは入口の応答だけ。実行時の依存を上げたあとは、claude.ai から `list_devices` を1回呼んで確かめる。
