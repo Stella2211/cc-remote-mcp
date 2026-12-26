@@ -299,7 +299,9 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
       if (input !== undefined) params.text = input;
       if (key !== undefined) params.key = key;
       if (submit !== undefined) params.submit = submit;
-      const r = await ask(env, ctx, device, "send_input", params);
+      const r = await ask(env, ctx, device, "send_input", params, {
+        forbidden: () => "ローカル PC で利用者本人の操作が必要です。",
+      });
       if (!r.ok) return r.error;
       const what = key !== undefined ? `キー ${key}` : submit === false ? "入力（未送信）" : "入力";
       return text([`${device} の対話セッションに${what}を送った。`, ...interactiveLines(r.result.session)]);
