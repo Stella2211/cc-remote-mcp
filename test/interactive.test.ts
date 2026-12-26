@@ -9,10 +9,11 @@ import { TmuxBackend, type TmuxRunner, defaultTmuxRunner, tmuxEnv } from "../cli
 import { SessionManager, StartLock } from "../client/sessions";
 
 type Session = { id: string; path: string; name: string; created: number; dead: boolean; status: number | null; deadTime: number | null; screen: string };
+type TmuxCall = { args: string[]; input?: string; cwd?: string };
 
 // tmux の代役。セッションの表を持ち、使われたコマンドを記録する。本物と同じく、-c が無ければ起動した場所をセッションの場所にする
 function fakeTmux(sessions: Session[] = []) {
-  const calls: { args: string[]; input?: string; cwd?: string }[] = [];
+  const calls: TmuxCall[] = [];
   const run: TmuxRunner = async (all, input, cwd) => {
     calls.push({ args: all, input, cwd });
     const args = all.slice(5); // -u -L cc-remote-mcp -f /dev/null
@@ -80,6 +81,10 @@ const alive = (id: string, over: Partial<Session> = {}): Session => ({
   screen: "",
   ...over,
 });
+
+const trustScreen = "Do you trust the files in this folder?\n1. Yes, proceed";
+const inputCalls = (calls: TmuxCall[]) =>
+  calls.filter((c) => ["load-buffer", "paste-buffer", "send-keys"].includes(c.args[5] ?? ""));
 
 describe("helpers", () => {
   test("promptArg never ends with ; and never equals a bare subcommand", () => {
@@ -293,7 +298,7 @@ describe("InteractiveManager", () => {
   test("send pastes text through stdin and then presses Enter", async () => {
     const { manager, calls, logs } = setup({}, [alive("cc_running1")]);
     await manager.send("cc_running1", { text: "a\r\nb $(rm -rf ~);" });
-    const tail = calls.slice(-3);
+    const tail = inputCalls(calls);
     expect(tail[0]!.args.slice(5, 7)).toEqual(["load-buffer", "-b"]);
     expect(tail[0]!.args.at(-1)).toBe("-");
     expect(tail[0]!.input).toBe("a\nb $(rm -rf ~);");
@@ -303,14 +308,46 @@ describe("InteractiveManager", () => {
     expect(JSON.stringify(logs)).not.toContain("rm -rf");
   });
 
+  test.each([
+    ["text", { text: "入力" }, trustScreen],
+    ["key", { key: "Enter" }, `${trustScreen}\n❯ 2. No, exit\nEnter to confirm · Esc to cancel`],
+    ["draft", { text: "入力", submit: false }, "❯ 1. Yes, I trust this folder\n2. No, exit\nEnter to confirm · Esc to cancel"],
+  ] as const)("does not send %s while the workspace trust prompt is pending", async (_kind, input, screen) => {
+    const { manager, calls } = setup({}, [alive("cc_running1", { screen })]);
+
+    await expect(manager.send("cc_running1", input)).rejects.toMatchObject({
+      code: "forbidden",
+      message: "workspace trust の確認待ちです。ローカル PC で利用者本人が確認してください。",
+    });
+    expect(inputCalls(calls)).toEqual([]);
+  });
+
+  test("sends normally after the workspace trust prompt is cleared", async () => {
+    const { manager, calls, sessions } = setup({}, [alive("cc_running1", { screen: trustScreen })]);
+
+    await expect(manager.send("cc_running1", { text: "入力" })).rejects.toMatchObject({ code: "forbidden" });
+    sessions[0]!.screen = `${trustScreen}\nReady for input\n`;
+    await manager.send("cc_running1", { text: "入力" });
+    expect(inputCalls(calls).map((c) => c.args[5])).toEqual(["load-buffer", "paste-buffer", "send-keys"]);
+  });
+
+  test("rechecks workspace trust before Enter when the prompt appears after paste", async () => {
+    const session = alive("cc_running1");
+    const { manager, calls } = setup({ sleep: async () => { session.screen = trustScreen; } }, [session]);
+
+    await expect(manager.send("cc_running1", { text: "入力" })).rejects.toMatchObject({ code: "forbidden" });
+    expect(inputCalls(calls).map((c) => c.args[5])).toEqual(["load-buffer", "paste-buffer"]);
+  });
+
   test("send with submit false does not press Enter", async () => {
     const { manager, calls } = setup({}, [alive("cc_running1")]);
     await manager.send("cc_running1", { text: "draft", submit: false });
     expect(calls.at(-1)!.args.slice(5, 6)).toEqual(["paste-buffer"]);
   });
 
-  test("send a key", async () => {
-    const { manager, calls } = setup({}, [alive("cc_running1")]);
+  test("send a key in an unrelated menu below an old trust prompt", async () => {
+    const screen = `${trustScreen}\nReady for input\nCheck the project trust settings?\n1. Yes, proceed`;
+    const { manager, calls } = setup({}, [alive("cc_running1", { screen })]);
     await manager.send("cc_running1", { key: "Escape" });
     expect(calls.at(-1)!.args.slice(5)).toEqual(["send-keys", "-t", "=cc_running1:", "Escape"]);
   });

@@ -35,7 +35,7 @@ MCP のツールと引数・返り値は OS によらず同じ。端末の中の
 - tmux も新しい Bun も無い端末では、対話セッションだけが使えない。rc はそのまま使える。
 - macOS / Linux：tmux は専用のソケット（`tmux -L cc-remote-mcp`）と空の設定で動かす。利用者自身の tmux とは混ざらない。その PC のターミナルで様子を見るときは `tmux -L cc-remote-mcp ls` と `tmux -L cc-remote-mcp attach -t <id>`（抜けるときは Ctrl+B のあと D）。
 - Windows：疑似端末の画面はその PC 上では直接見られない（`list_rc_sessions` で終了後の画面の末尾、claude.ai/code で会話を見る）。claude には `CLAUDE_BIN` の `claude.exe` を、引数の配列で直接渡す（cmd や PowerShell を通さない）。
-- ディレクトリが未承認（workspace trust）だと、claude は確認画面で止まる。承認は利用者がその PC で行う（ツールの結果に対処が出る）。`send_input` で確認画面に答えることは想定しない。
+- ディレクトリが未承認（workspace trust）だと、claude は確認画面で止まる。確認待ちと画面から判別できる間は、`send_input` のテキストとキー（貼り付け後の Enter を含む）を拒否する。利用者本人がローカル PC で確認する。
 - 送ったプロンプトと入力は、端末のクライアントのログには文字数だけ残し、中身は残さない（Worker のログと Discord 通知にも残さない）。
 - `stop_rc_session` に `cc_` の id を渡すと、Ctrl+C を2回送ってから10秒後にセッションごと消す（tmux は `kill-session`、Windows はプロセスツリーの強制終了）。会話はその PC のターミナルで `claude --resume` から再開できる。
 - セッションの URL は画面（tmux 3.4 以降は `/rc active` のリンク先も。Windows は生の出力の中のリンク先も）から取得する。取得できなければ claude.ai/code の一覧で名前を探す。

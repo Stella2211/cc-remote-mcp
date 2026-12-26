@@ -50,6 +50,17 @@ export function screenTail(raw: string, max = MAX_OUTPUT_LINES): string[] {
     .slice(-max);
 }
 
+// trust に触れた会話や過去の確認を拾わず、画面末尾が確認の選択肢のときだけ止める。
+async function checkWorkspaceTrust(backend: InteractiveBackend, id: string): Promise<void> {
+  const { lines } = await backend.capture(id);
+  const index = lines.findLastIndex((line) => !/^Enter to confirm\b/i.test(line) && !/^(?:❯ )?2\. No, exit$/i.test(line));
+  const choice = lines[index] ?? "";
+  const trustQuestion = /^Do you trust the files in this folder\?$/i.test(lines[index - 1] ?? "");
+  if (/^(?:❯ )?1\. Yes, I trust this folder$/i.test(choice) || (trustQuestion && /^(?:❯ )?1\. Yes, proceed$/i.test(choice))) {
+    throw new SessionError("forbidden", "workspace trust の確認待ちです。ローカル PC で利用者本人が確認してください。");
+  }
+}
+
 // tmux は「; で終わる引数」を区切りとして読む。また claude（commander）は最初の位置引数が
 // サブコマンド名（install など）と同じだとサブコマンドとして実行する。末尾に空白を1つ足すと、どちらも起きない
 export function promptArg(prompt: string): string {
@@ -204,6 +215,7 @@ export class InteractiveManager {
     const backend = this.backend();
     const row = await this.find(id);
     if (row.dead) throw new SessionError("not_found", "その対話セッションはもう終了している");
+    await checkWorkspaceTrust(backend, id);
 
     if (input.key) {
       this.opts.log({ interactive: "input", device: this.opts.deviceName, session: id, key: input.key });
@@ -218,6 +230,7 @@ export class InteractiveManager {
     if (submit) {
       // 貼り付けの直後に Enter を送ると貼り付けの一部と見なされることがあるので、少し待つ
       await this.sleep(300);
+      await checkWorkspaceTrust(backend, id);
       if (!(await backend.key(id, "Enter"))) throw new SessionError("spawn_failed", "Enter を送れなかった");
     }
     return this.info(row);

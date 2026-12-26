@@ -59,6 +59,16 @@ describe("session outcomes", () => {
     expect(input.text).toContain("失敗（offline）");
     expect([...list.events, ...input.events]).toEqual([]);
   });
+
+  test("refused input asks for local confirmation without suggesting path settings", async () => {
+    const r = await invoke("send_input", { session_id: "cc_abcdef123456", key: "Enter" }, {
+      ok: false, code: "forbidden", message: "workspace trust の確認待ちです。",
+    });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("ローカル PC で利用者本人");
+    expect(r.text).not.toContain("ALLOWED_ROOTS");
+    expect(r.events).toEqual([]);
+  });
 });
 
 describe("start_session model / effort", () => {
