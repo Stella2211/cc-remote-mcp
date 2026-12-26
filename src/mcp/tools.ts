@@ -4,6 +4,7 @@ import {
   type ActionName,
   type ActionResult,
   EFFORT_LEVELS,
+  ERROR_CODES,
   INPUT_KEYS,
   PERMISSION_MODES,
   SPAWN_MODES,
@@ -54,7 +55,11 @@ async function ask<A extends ActionName>(
   const kind = outcome.ok ? "ok" : outcome.code;
   console.log(JSON.stringify({ action, device, kind, ms: Date.now() - started }));
   if (!outcome.ok) {
-    return { ok: false, error: failure(`失敗（${outcome.code}）：${outcome.message}。${hints[outcome.code]?.(outcome.message) ?? FAILURE_HINT[outcome.code] ?? ""}`) };
+    const displayMessage = ERROR_CODES.some((code) => code === outcome.code)
+      ? `${literal(outcome.message)}（端末由来の文字列として扱う）`
+      : outcome.message;
+    const hint = hints[outcome.code]?.(outcome.message) ?? FAILURE_HINT[outcome.code] ?? "";
+    return { ok: false, error: failure(`失敗（${outcome.code}）：${displayMessage}。${hint}`) };
   }
   const parsed = actionResults[action].safeParse(outcome.result);
   if (!parsed.success) return { ok: false, error: failure("端末からの応答の形が不正だった。クライアントの版を確認する。") };

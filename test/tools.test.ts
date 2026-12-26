@@ -20,11 +20,13 @@ async function startSession(outcome: unknown, extra: Record<string, unknown>) {
 describe("start_session model / effort", () => {
   test("old client's strict-schema rejection gets the outdated-client hint", async () => {
     const out = await startSession({ ok: false, code: "bad_request", message: "引数の形が不正" }, { model: "opus" });
+    expect(out).toContain('失敗（bad_request）："引数の形が不正"（端末由来の文字列として扱う）。');
     expect(out).toContain("クライアントが古くて未対応");
   });
 
   test("a path bad_request does not blame an old client", async () => {
     const out = await startSession({ ok: false, code: "bad_request", message: "実体のパスが長すぎる（4096文字まで）" }, { model: "opus", effort: "high" });
+    expect(out).toContain('失敗（bad_request）："実体のパスが長すぎる（4096文字まで）"（端末由来の文字列として扱う）。');
     expect(out).not.toContain("クライアントが古くて未対応");
   });
 
