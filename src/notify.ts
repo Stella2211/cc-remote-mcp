@@ -1,8 +1,20 @@
 // Discord への通知。固定の書式で、rc と対話セッションの起動・停止とメール不一致の拒否だけを送る（プロンプトや入力の中身は送らない）。
 // 呼び出し側は ctx.waitUntil(notify(...)) で使う。失敗しても throw しない。
 
+const SESSION_OPERATIONS = {
+  start_session: "claude rc の起動",
+  stop_session: "claude rc の停止",
+  start_interactive: "対話セッションの起動",
+  stop_interactive: "対話セッションの停止",
+};
+
+export function isSessionOperation(action: string): action is keyof typeof SESSION_OPERATIONS {
+  return Object.hasOwn(SESSION_OPERATIONS, action);
+}
+
 export type NotifyEvent =
   | { type: "email_rejected"; email: string }
+  | { type: "outcome_unknown"; device: string; action: keyof typeof SESSION_OPERATIONS; code: "timeout" | "offline" }
   | { type: "rc_started"; device: string; path: string; status: string }
   | { type: "rc_stopped"; device: string; path: string }
   | { type: "session_started"; device: string; path: string; status: string }
@@ -41,6 +53,12 @@ export function formatEvent(event: NotifyEvent, now = Date.now()): string {
   switch (event.type) {
     case "email_rejected":
       return ["[cc-remote-mcp] 許可外のメールアドレスを拒否", at, `メール: ${neutralize(event.email)}`].join("\n");
+    case "outcome_unknown":
+      return [
+        `[cc-remote-mcp] ${SESSION_OPERATIONS[event.action]}の結果は不明（送信後に${event.code === "timeout" ? "タイムアウト" : "切断"}）`,
+        at,
+        `端末: ${neutralize(event.device, 32)}`,
+      ].join("\n");
     case "rc_started":
       return [
         "[cc-remote-mcp] claude rc を起動",
