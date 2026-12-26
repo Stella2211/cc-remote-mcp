@@ -21,7 +21,7 @@ import {
   sessionNameSchema,
 } from "../../shared/protocol";
 import { type CallOutcome, getHub } from "../hub";
-import { notify } from "../notify";
+import { isSessionOperation, notify } from "../notify";
 import { exitHint, interactiveHint, interactiveLines, literal, sessionLines, time } from "./format";
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
@@ -44,6 +44,7 @@ const FAILURE_HINT: Record<string, string> = {
 // hints は、その呼び出しに限って FAILURE_HINT より先に添える説明（エラーの種別ごと。message を見て undefined を返せば FAILURE_HINT に戻る）
 async function ask<A extends ActionName>(
   env: Env,
+  ctx: ExecutionContext,
   device: string,
   action: A,
   params: z.infer<(typeof actionParams)[A]>,
@@ -55,6 +56,14 @@ async function ask<A extends ActionName>(
   const kind = outcome.ok ? "ok" : outcome.code;
   console.log(JSON.stringify({ action, device, kind, ms: Date.now() - started }));
   if (!outcome.ok) {
+    // timeout は応答待ちだけで発生する。offline は送信前にも起こる。
+    if (isSessionOperation(action) && (outcome.code === "timeout" || (outcome.code === "offline" && outcome.sent))) {
+      ctx.waitUntil(notify(env, { type: "outcome_unknown", device, action, code: outcome.code }));
+      return {
+        ok: false,
+        error: failure(`送信後の実行結果は不明（${outcome.code}）：${outcome.message}。再送せず、list_rc_sessions で状態を確認する。`),
+      };
+    }
     const displayMessage = ERROR_CODES.some((code) => code === outcome.code)
       ? `${literal(outcome.message)}（端末由来の文字列として扱う）`
       : outcome.message;
@@ -107,7 +116,7 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
     async ({ device }) => {
-      const r = await ask(env, device, "list_sessions", {});
+      const r = await ask(env, ctx, device, "list_sessions", {});
       if (!r.ok) return r.error;
       const { sessions } = r.result;
       const interactive = r.result.interactive ?? [];
@@ -135,12 +144,12 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
     },
     async ({ device, session_id }) => {
       if (session_id.startsWith("cc_")) {
-        const r = await ask(env, device, "stop_interactive", { id: session_id });
+        const r = await ask(env, ctx, device, "stop_interactive", { id: session_id });
         if (!r.ok) return r.error;
         ctx.waitUntil(notify(env, { type: "session_stopped", device, path: r.result.session.path }));
         return text([`${device} の対話セッションに停止を指示した。`, ...interactiveLines(r.result.session)]);
       }
-      const r = await ask(env, device, "stop_session", { id: session_id });
+      const r = await ask(env, ctx, device, "stop_session", { id: session_id });
       if (!r.ok) return r.error;
       ctx.waitUntil(notify(env, { type: "rc_stopped", device, path: r.result.session.path }));
       return text([`${device} の rc に停止を指示した。`, ...sessionLines(r.result.session)]);
@@ -161,7 +170,7 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
     async ({ device, path }) => {
-      const r = await ask(env, device, "list_dirs", path === undefined ? {} : { path });
+      const r = await ask(env, ctx, device, "list_dirs", path === undefined ? {} : { path });
       if (!r.ok) return r.error;
       const { entries, truncated } = r.result;
       const head =
@@ -197,7 +206,7 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
       if (name !== undefined) params.name = name;
       if (spawn !== undefined) params.spawn = spawn;
       if (permission_mode !== undefined) params.permissionMode = permission_mode;
-      const r = await ask(env, device, "start_session", params);
+      const r = await ask(env, ctx, device, "start_session", params);
       if (!r.ok) return r.error;
       const s = r.result.session;
       ctx.waitUntil(notify(env, { type: "rc_started", device, path: s.path, status: s.status }));
@@ -246,7 +255,7 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
       if (model !== undefined) params.model = model;
       if (effort !== undefined) params.effort = effort;
       const hints = model !== undefined || effort !== undefined ? { bad_request: (message: string) => (message.includes(OLD_CLIENT_MESSAGE) ? MODEL_EFFORT_HINT : undefined) } : {};
-      const r = await ask(env, device, "start_interactive", params, hints);
+      const r = await ask(env, ctx, device, "start_interactive", params, hints);
       if (!r.ok) return r.error;
       const s = r.result.session;
       ctx.waitUntil(notify(env, { type: "session_started", device, path: s.path, status: s.status }));
@@ -290,7 +299,7 @@ export function registerTools(server: McpServer, env: Env, ctx: ExecutionContext
       if (input !== undefined) params.text = input;
       if (key !== undefined) params.key = key;
       if (submit !== undefined) params.submit = submit;
-      const r = await ask(env, device, "send_input", params);
+      const r = await ask(env, ctx, device, "send_input", params);
       if (!r.ok) return r.error;
       const what = key !== undefined ? `キー ${key}` : submit === false ? "入力（未送信）" : "入力";
       return text([`${device} の対話セッションに${what}を送った。`, ...interactiveLines(r.result.session)]);

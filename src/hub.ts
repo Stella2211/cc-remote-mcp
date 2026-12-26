@@ -36,9 +36,10 @@ export type DeviceInfo = {
 
 export type CallOutcome =
   | { ok: true; result: unknown }
-  | { ok: false; code: ErrorCode | "offline" | "timeout" | "unknown_device"; message: string };
+  | { ok: false; code: ErrorCode | "timeout" | "unknown_device"; message: string }
+  | { ok: false; code: "offline"; message: string; sent: boolean };
 
-type Pending = { connId: string; resolve: (o: CallOutcome) => void; timer: ReturnType<typeof setTimeout> };
+type Pending = { connId: string; sent: boolean; resolve: (o: CallOutcome) => void; timer: ReturnType<typeof setTimeout> };
 
 type Row = {
   name: string;
@@ -175,7 +176,7 @@ export class DeviceHub extends DurableObject<Env> {
       if (p.connId !== connId) continue;
       this.pending.delete(id);
       clearTimeout(p.timer);
-      p.resolve({ ok: false, code: "offline", message: "応答の前に端末との接続が切れた" });
+      p.resolve({ ok: false, code: "offline", sent: p.sent, message: "応答の前に端末との接続が切れた" });
     }
     const device = this.deviceOf(ws);
     if (!device) return;
@@ -224,7 +225,7 @@ export class DeviceHub extends DurableObject<Env> {
     this.enforceRevocation(keys);
     if (!keys.has(device)) return { ok: false, code: "unknown_device", message: "登録されていない端末" };
     const ws = this.openSocket(device);
-    if (!ws) return { ok: false, code: "offline", message: "端末がオフライン（クライアントが接続していない）" };
+    if (!ws) return { ok: false, code: "offline", sent: false, message: "端末がオフライン（クライアントが接続していない）" };
 
     const id = randomId();
     return new Promise<CallOutcome>((resolve) => {
@@ -233,13 +234,15 @@ export class DeviceHub extends DurableObject<Env> {
         resolve({ ok: false, code: "timeout", message: "端末から時間内に応答がなかった" });
       }, timeoutMs);
       const connId = this.attachmentOf(ws)?.connId ?? "";
-      this.pending.set(id, { connId, resolve, timer });
+      const pending = { connId, resolve, timer, sent: false };
+      this.pending.set(id, pending);
       try {
         ws.send(JSON.stringify({ type: "request", id, action, params }));
+        pending.sent = true;
       } catch {
         this.pending.delete(id);
         clearTimeout(timer);
-        resolve({ ok: false, code: "offline", message: "端末への送信に失敗した" });
+        resolve({ ok: false, code: "offline", sent: false, message: "端末への送信に失敗した" });
       }
     });
   }

@@ -119,12 +119,22 @@ describe("DeviceHub", () => {
 
   test("offline, unknown and revoked devices", async () => {
     const { hub, env } = makeHub();
-    expect(await hub.call("win-pc", "list_sessions", {})).toMatchObject({ ok: false, code: "offline" });
+    expect(await hub.call("win-pc", "list_sessions", {})).toMatchObject({ ok: false, code: "offline", sent: false });
     expect(await hub.call("ghost", "list_sessions", {})).toMatchObject({ ok: false, code: "unknown_device" });
     const ws = connect(hub, "win-pc");
     (env as { DEVICE_KEYS: string }).DEVICE_KEYS = JSON.stringify({ "mac-mini": hash("mac-mini") });
     expect(await hub.call("win-pc", "list_sessions", {})).toMatchObject({ ok: false, code: "unknown_device" });
     expect(ws.closed?.code).toBe(4003);
+  });
+
+  test.each([false, true])("a throwing send is unsent (socket error during send: %s)", async (socketError) => {
+    const { hub } = makeHub();
+    const ws = connect(hub, "mac-mini");
+    ws.send = () => {
+      if (socketError) void hub.webSocketError(ws as never);
+      throw new Error("closed");
+    };
+    expect(await hub.call("mac-mini", "start_session", { path: "/work" })).toMatchObject({ ok: false, code: "offline", sent: false });
   });
 
   test("a new connection replaces the old one without marking the device offline", async () => {
@@ -134,7 +144,8 @@ describe("DeviceHub", () => {
     const fresh = connect(hub, "mac-mini");
     expect(old.closed?.code).toBe(4000);
     await hub.webSocketClose(old as never, 4000);
-    expect(await pending).toMatchObject({ ok: false, code: "offline" });
+    expect(old.sent).toHaveLength(1);
+    expect(await pending).toMatchObject({ ok: false, code: "offline", sent: true });
     const [mac] = await hub.listDevices();
     expect(mac).toMatchObject({ name: "mac-mini", online: true, disconnectedAt: null });
     expect(fresh.closed).toBeNull();
